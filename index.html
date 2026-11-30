@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MiniAI</title>
+<style>
+:root{--bg:#f3f6f7;--surface:#fff;--ink:#14272e;--muted:#5d7178;--line:#d6e0e3;--accent:#0f766e;--accent-ink:#fff;--user:#0f766e;--user-ink:#fff;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1a1e;--surface:#16262c;--ink:#e6f0f2;--muted:#8fa6ad;--line:#27404a;--accent:#2dd4bf;--accent-ink:#06201d;--user:#134e4a;--user-ink:#e6f0f2}}
+:root[data-theme="dark"]{--bg:#0e1a1e;--surface:#16262c;--ink:#e6f0f2;--muted:#8fa6ad;--line:#27404a;--accent:#2dd4bf;--accent-ink:#06201d;--user:#134e4a;--user-ink:#e6f0f2}
+html{scroll-padding-top:env(safe-area-inset-top,0px);height:100%}
+*{box-sizing:border-box}
+body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+.app{display:flex;flex-direction:column;height:100%;max-width:760px;margin:0 auto}
+header{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.logo{width:36px;height:36px;border-radius:10px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:700}
+header h1{font-size:18px;margin:0}
+header p{margin:0;font-size:13px;color:var(--muted)}
+header button{margin-left:4px}.clock{margin-left:auto;text-align:right;font-size:13px;color:var(--muted);line-height:1.3;font-variant-numeric:tabular-nums}.clock b{color:var(--ink);font-weight:600;display:block}.clock .d{display:block}@media (max-width:560px){header p,.clock .d{display:none}}
+#log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:85%;padding:10px 14px;border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.bot{background:var(--surface);border:1px solid var(--line);border-bottom-left-radius:4px;align-self:flex-start}
+.me{background:var(--user);color:var(--user-ink);border-bottom-right-radius:4px;align-self:flex-end}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 8px}
+button{font:inherit;cursor:pointer}
+.chip,.ghost{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:6px 12px;font-size:14px}
+.chip:hover,.ghost:hover{border-color:var(--accent)}
+form{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
+input{flex:1;min-width:0;font:inherit;padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.send{border:0;background:var(--accent);color:var(--accent-ink);border-radius:12px;padding:0 18px;font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.icon{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:12px;width:44px;font-size:18px;flex:none}.icon.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);animation:pulse 1.2s infinite}@keyframes pulse{50%{opacity:.6}}
+.msg img{max-width:100%;border-radius:10px;display:block;margin-top:8px}
+.fbar{display:flex;align-items:center;gap:8px;margin:0 16px 8px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:14px}.fbar[hidden]{display:none}.fbar button{margin-left:auto;border:0;background:none;color:var(--muted);font-size:16px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo">M</div>
+    <div><h1>MiniAI</h1><p>Words, things, famous people, and your own notes</p></div>
+    <div class="clock" id="clock" aria-label="Current time"></div>
+    <button class="ghost" id="clear" type="button">Clear chat</button>
+  </header>
+  <div id="log" aria-live="polite"></div>
+  <div class="fbar" id="fbar" hidden></div>
+  <div class="chips" id="chips"></div>
+  <form id="f" autocomplete="off">
+    <button type="button" class="icon" id="clip" aria-label="Attach a file" title="Attach a file">📎</button><input type="file" id="file" hidden accept=".pdf,.docx,.txt,.md,.csv,.tsv,.json,.xml,.js,.py,.html,.css,.log,text/*,image/*">
+    <input id="q" placeholder="Ask me anything, e.g. who is Einstein?" aria-label="Message">
+    <button type="button" class="icon" id="mic" aria-label="Speak" aria-pressed="false" title="Speak">🎤</button>
+    <button class="send" type="submit">Send</button>
+  </form>
+</div>
+<script>
+(function(){
+var K={ // definitions: words & things
+"gravity":"Gravity is the force that pulls objects with mass toward each other. Earth’s gravity keeps us on the ground.",
+"photosynthesis":"Photosynthesis is how plants use sunlight, water, and carbon dioxide to make sugar, releasing oxygen.",
+"democracy":"Democracy is a system of government where people choose leaders or decide laws, usually by voting.",
+"constitution":"A constitution is the set of basic rules that explains how a country or organisation is governed.",
+"evaporation":"Evaporation is when a liquid turns into a gas at its surface, like a puddle drying up.",
+"condensation":"Condensation is when a gas turns into a liquid, like droplets forming on a cold glass.",
+"volcano":"A volcano is an opening in Earth’s crust where molten rock, ash, and gas can escape.",
+"planet":"A planet is a large, round object that orbits a star and has cleared its path of other objects.",
+"solar system":"The solar system is the Sun plus everything that orbits it: eight planets, moons, asteroids, and comets.",
+"universe":"The universe is all of space, time, matter, and energy.",
+"artificial intelligence":"Artificial intelligence (AI) is computing that lets machines do things like recognise patterns, understand language, or make predictions.",
+"ai":"AI stands for artificial intelligence: technology that lets computers do tasks that usually need human-like abilities.",
+"internet":"The Internet is a worldwide network of connected computers that share information.",
+"computer":"A computer is an electronic machine that takes in data, processes it, and gives back results.",
+"python":"Python is a readable programming language used for websites, automation, data analysis, and AI.",
+"algorithm":"An algorithm is a step-by-step set of instructions for solving a problem.",
+"hospital":"A hospital is a place where doctors and nurses give medical care, tests, and treatment.",
+"school":"A school is a place where students learn subjects and build skills.",
+"library":"A library is a collection of books and other resources people can read, borrow, and study.",
+"heart":"The heart is a muscle that pumps blood around your body.",
+"brain":"The brain controls the body, processes information, and supports thinking and memory.",
+"water":"Water is made of hydrogen and oxygen. Its formula is H2O.",
+"oxygen":"Oxygen is a gas that makes up about 21% of the air. Most living things need it to release energy from food.",
+"atom":"An atom is the tiny building block of matter, made of protons, neutrons, and electrons.",
+"energy":"Energy is the ability to do work or cause change. It comes in forms like heat, light, motion, and electricity.",
+"ecosystem":"An ecosystem is a community of living things interacting with each other and their environment.",
+"economy":"An economy is the system of making, buying, selling, and using goods and services.",
+"inflation":"Inflation is a general rise in prices over time, so money buys less than before.",
+"empathy":"Empathy is the ability to understand and share how another person feels.",
+"courage":"Courage is acting despite fear, because something matters more.",
+"serendipity":"Serendipity is finding something good by happy accident.",
+"ephemeral":"Ephemeral means lasting only a very short time.",
+"resilient":"Resilient means able to recover quickly from difficulty.",
+"benevolent":"Benevolent means kind and wanting to do good for others.",
+"curiosity":"Curiosity is a strong wish to learn or know something.",
+"ambition":"Ambition is a strong desire to achieve something, such as success or a goal.",
+"integrity":"Integrity means being honest and sticking to your moral principles.",
+"smartphone":"A smartphone is a mobile phone that can also browse the web, take photos, and run apps.",
+"battery":"A battery stores chemical energy and turns it into electricity to power devices.",
+"bicycle":"A bicycle is a two-wheeled vehicle you power by pedalling.",
+"telescope":"A telescope is an instrument that makes faraway objects, like stars, look closer.",
+"microscope":"A microscope is an instrument that magnifies tiny things too small to see with the eye.",
+"magnet":"A magnet is an object that attracts iron and certain other metals.",
+"compass":"A compass is a tool with a magnetic needle that points north, used for finding direction.",
+"clock":"A clock is a device that measures and shows time.",
+"camera":"A camera is a device that captures images by recording light.",
+"robot":"A robot is a machine, often programmable, that can carry out tasks automatically.",
+"pyramid":"A pyramid is a structure with a square base and triangular sides meeting at a point. The pyramids of Egypt are ancient royal tombs.",
+"rainbow":"A rainbow is an arc of colours formed when sunlight is bent and reflected inside raindrops.",
+"internet of things":"The Internet of Things is everyday objects, like watches and thermostats, connected to the Internet.",
+"blockchain":"A blockchain is a shared digital record where entries are linked together and hard to alter."
+};
+var P={ // famous people
+"albert einstein":"Albert Einstein (1879–1955) was a German-born physicist who developed the theory of relativity and won the 1921 Nobel Prize in Physics.",
+"isaac newton":"Isaac Newton (1643–1727) was an English scientist who described the laws of motion and universal gravitation.",
+"marie curie":"Marie Curie (1867–1934) was a Polish-French scientist who pioneered research on radioactivity and won two Nobel Prizes.",
+"mahatma gandhi":"Mahatma Gandhi (1869–1948) led India’s independence movement using peaceful resistance and nonviolence.",
+"nelson mandela":"Nelson Mandela (1918–2013) fought apartheid, spent 27 years in prison, and became South Africa’s first Black president.",
+"martin luther king":"Martin Luther King Jr. (1929–1968) was an American civil rights leader known for his nonviolent activism and his “I Have a Dream” speech.",
+"abraham lincoln":"Abraham Lincoln (1809–1865) was the 16th U.S. president who led the country through the Civil War and ended slavery.",
+"leonardo da vinci":"Leonardo da Vinci (1452–1519) was an Italian artist and inventor who painted the Mona Lisa and filled notebooks with scientific ideas.",
+"william shakespeare":"William Shakespeare (1564–1616) was an English playwright and poet who wrote Hamlet, Romeo and Juliet, and many more works.",
+"stephen hawking":"Stephen Hawking (1942–2018) was a British physicist famous for his work on black holes and for the book A Brief History of Time.",
+"apj abdul kalam":"A. P. J. Abdul Kalam (1931–2015) was an Indian aerospace scientist known as the “Missile Man” and served as India’s 11th president.",
+"abdul kalam":"A. P. J. Abdul Kalam (1931–2015) was an Indian aerospace scientist known as the “Missile Man” and served as India’s 11th president.",
+"jawaharlal nehru":"Jawaharlal Nehru (1889–1964) was the first prime minister of independent India.",
+"bhagat singh":"Bhagat Singh (1907–1931) was an Indian revolutionary who became a lasting symbol of the fight against British rule.",
+"rabindranath tagore":"Rabindranath Tagore (1861–1941) was a Bengali poet and writer who won the 1913 Nobel Prize in Literature and wrote India’s national anthem.",
+"sachin tendulkar":"Sachin Tendulkar (born 1973) is an Indian cricketer, widely regarded as one of the greatest batters ever, with 100 international centuries.",
+"cristiano ronaldo":"Cristiano Ronaldo (born 1985) is a Portuguese footballer and one of the highest scorers in football history.",
+"lionel messi":"Lionel Messi (born 1987) is an Argentine footballer who won the 2022 World Cup and a record eight Ballon d’Or awards.",
+"elon musk":"Elon Musk (born 1971) is an entrepreneur who leads Tesla and SpaceX and helped build several tech companies.",
+"bill gates":"Bill Gates (born 1955) co-founded Microsoft and now focuses on philanthropy through the Gates Foundation.",
+"steve jobs":"Steve Jobs (1955–2011) co-founded Apple and helped launch products like the iPhone and Mac.",
+"nikola tesla":"Nikola Tesla (1856–1943) was a Serbian-American inventor who made key advances in alternating-current electricity.",
+"thomas edison":"Thomas Edison (1847–1931) was an American inventor who developed a practical light bulb and the phonograph.",
+"charles darwin":"Charles Darwin (1809–1882) was an English naturalist who proposed the theory of evolution by natural selection.",
+"galileo galilei":"Galileo Galilei (1564–1642) was an Italian astronomer who used telescopes to study the Moon and planets.",
+"malala yousafzai":"Malala Yousafzai (born 1997) is a Pakistani education activist and the youngest Nobel Peace Prize winner.",
+"mother teresa":"Mother Teresa (1910–1997) was a nun who founded the Missionaries of Charity to care for the poor in Kolkata, India.",
+"queen elizabeth":"Queen Elizabeth II (1926–2022) was the UK’s longest-reigning monarch, on the throne for 70 years.",
+"ada lovelace":"Ada Lovelace (1815–1852) was an English mathematician often called the first computer programmer.",
+"alan turing":"Alan Turing (1912–1954) was a British mathematician who helped crack Nazi codes and laid foundations for computer science.",
+"kalpana chawla":"Kalpana Chawla (1962–2003) was the first woman of Indian origin in space, a NASA astronaut born in Haryana."
+};
+var ALIAS={"einstein":"albert einstein","newton":"isaac newton","curie":"marie curie","gandhi":"mahatma gandhi","mandela":"nelson mandela","mlk":"martin luther king","martin luther king jr":"martin luther king","lincoln":"abraham lincoln","da vinci":"leonardo da vinci","leonardo":"leonardo da vinci","shakespeare":"william shakespeare","hawking":"stephen hawking","kalam":"apj abdul kalam","a p j abdul kalam":"apj abdul kalam","nehru":"jawaharlal nehru","tagore":"rabindranath tagore","sachin":"sachin tendulkar","tendulkar":"sachin tendulkar","ronaldo":"cristiano ronaldo","messi":"lionel messi","musk":"elon musk","gates":"bill gates","jobs":"steve jobs","tesla":"nikola tesla","edison":"thomas edison","darwin":"charles darwin","galileo":"galileo galilei","malala":"malala yousafzai","teresa":"mother teresa","queen elizabeth ii":"queen elizabeth","lovelace":"ada lovelace","turing":"alan turing","kalpana":"kalpana chawla","bhagat":"bhagat singh","h2o":"water","a.i.":"ai"};
+var JOKES=["Why do programmers prefer dark mode? Because light attracts bugs.","I told my computer I needed a break. It said: “No problem, I’ll go to sleep.”","Why was the math book sad? It had too many problems.","What do you call a fake noodle? An impasta.","Why did the scarecrow win an award? He was outstanding in his field."];
+var FACTS=["Honey never spoils. Edible honey has been found in ancient Egyptian tombs.","Octopuses have three hearts.","A day on Venus is longer than its year.","Bananas are berries, but strawberries are not.","Light from the Sun takes about 8 minutes to reach Earth."];
+var KEY="miniai_memory_v1",mem={};
+try{mem=JSON.parse(localStorage.getItem(KEY)||"{}")||{}}catch(e){mem={}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(mem));return true}catch(e){return false}}
+function pick(a){return a[Math.floor(Math.random()*a.length)]}
+function nk(s){return s.toLowerCase().replace(/[’‘]/g,"'").replace(/^(my|the)\s+/,"").replace(/\bfavou?rite\b/,"favourite").replace(/\s+/g," ").replace(/^[^\w]+|[^\w]+$/g,"").trim()}
+function topic(s){s=s.toLowerCase().replace(/[’‘]/g,"'").replace(/[?!.,]+$/g,"").trim();
+ s=s.replace(/\b(in simple words|simply|please|for me)\b/g,"").replace(/^(a|an|the)\s+/,"").replace(/\./g,"").replace(/\s+/g," ").trim();return ALIAS[s]||s}
+function lookup(t){if(K[t])return K[t];if(P[t])return P[t];return null}
+function suggest(t){var all=Object.keys(K).concat(Object.keys(P)),m=all.filter(function(x){return x.indexOf(t)>-1||(t.length>3&&t.indexOf(x)>-1)});return m.slice(0,3)}
+function name(){return mem.name?", "+mem.name:""}
+function fact(k,v){var had=k in mem;if(k==="name")v=v.replace(/\b\w/g,function(c){return c.toUpperCase()});mem[k]=v;return save()?"Got it. I’ve "+(had?"updated":"remembered")+" your "+k+": "+v+".":"I couldn’t save that in this browser, but I’ll remember it until you close the page."}
+
+function nowText(l){var d=new Date(),tz="";try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){}
+ var ts=d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit",second:"2-digit"}),ds=d.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long",year:"numeric"}),z=tz?" ("+tz.replace(/_/g," ")+")":"";
+ var wt=/\b(time|clock)\b/.test(l),wd=/\b(date|today|day|month|year)\b/.test(l);
+ if(wt&&!wd)return "The exact time right now is "+ts+z+".";
+ if(wd&&!wt){if(/\byear\b/.test(l)&&!/date/.test(l))return "It’s "+d.getFullYear()+".";if(/\bmonth\b/.test(l)&&!/date/.test(l))return "It’s "+d.toLocaleDateString(undefined,{month:"long",year:"numeric"})+".";return "Today is "+ds+"."}
+ return "Right now it’s "+ts+" on "+ds+z+"."}
+function mfmt(n){if(!isFinite(n))return String(n);var r=parseFloat(n.toPrecision(12));return(Math.abs(r)>=1e15||(r!==0&&Math.abs(r)<1e-9))?r.toExponential(6):String(r)}
+function factorial(n){if(n<0||n%1||n>170)throw 0;var r=1;for(var i=2;i<=n;i++)r*=i;return r}
+var DEG=Math.PI/180;
+function evalMath(e,show){
+ e=e.replace(/(\d+)!/g,"fac($1)").replace(/(\d)\s*(pi|sqrt|cbrt|abs|ln|log|sin|cos|tan|fac)\b/g,"$1*$2").replace(/(\d|\))\s*\(/g,"$1*(").replace(/\)\s*(\d|pi\b)/g,")*$1");
+ if(e.replace(/\b(sqrt|cbrt|abs|ln|log|sin|cos|tan|fac|pi)\b/g,"").search(/[^0-9+\-*\/().%^\s]/)>-1)return null;
+ if(!/\d|pi/.test(e)||/^[\d.\s]+$/.test(e))return null;
+ e=e.replace(/^\s*-/,"0-").replace(/\^/g,"**");
+ var r;try{r=Function("sqrt","cbrt","abs","ln","log","sin","cos","tan","fac","pi",'"use strict";return ('+e+')')(Math.sqrt,Math.cbrt,Math.abs,Math.log,Math.log10,function(x){return Math.sin(x*DEG)},function(x){return Math.cos(x*DEG)},function(x){return Math.tan(x*DEG)},factorial,Math.PI)}catch(x){return "I couldn’t work that out. Check the brackets and operators."}
+ if(typeof r!=="number"||isNaN(r))return "That isn’t a valid calculation.";
+ if(!isFinite(r))return "That’s undefined (division by zero or a number that’s too large).";
+ return show+" = "+mfmt(r)}
+function solveEq(s){
+ var p=s.split("=");if(p.length!==2)return null;
+ var lt=s.match(/[a-z]/g);if(!lt)return null;var v=lt[0];if(lt.some(function(c){return c!==v}))return null;
+ function prep(t){return t.replace(/\s+/g,"").replace(/(\d)([a-z(])/g,"$1*$2").replace(/(\))([a-z\d(])/g,"$1*$2").replace(new RegExp("("+v+")(\\d|\\()","g"),"$1*$2").replace(/\^/g,"**")}
+ var pl=prep(p[0]),pr=prep(p[1]);
+ function ok(t){return t&&/^[0-9+\-*\/().]*$/.test(t.split(v).join(""))}
+ if(!ok(pl)||!ok(pr))return null;
+ var F;try{F=Function(v,'"use strict";return ('+pl.replace(/^-/,"0-")+')-('+pr.replace(/^-/,"0-")+')');var c=F(0),f1=F(1),fm=F(-1),a=(f1+fm)/2-c,b=(f1-fm)/2;
+  if(![c,f1,fm,F(2),F(3)].every(isFinite))return "I can’t solve that form yet.";
+  if(Math.abs(F(2)-(4*a+2*b+c))>1e-6||Math.abs(F(3)-(9*a+3*b+c))>1e-6)return "I can solve equations up to x² (quadratics) for now."}catch(x){return "I couldn’t read that equation. Try something like 2x + 3 = 11."}
+ var out,tol=1e-9;
+ if(Math.abs(a)<tol){if(Math.abs(b)<tol)return s+"\n→ "+(Math.abs(c)<tol?"True for every value of "+v+".":"No solution.");out=v+" = "+mfmt(-c/b)}
+ else{var D=b*b-4*a*c;
+  if(Math.abs(D)<tol)out=v+" = "+mfmt(-b/(2*a));
+  else if(D>0){var r1=(-b+Math.sqrt(D))/(2*a),r2=(-b-Math.sqrt(D))/(2*a);out=v+" = "+mfmt(Math.min(r1,r2))+"  or  "+v+" = "+mfmt(Math.max(r1,r2))}
+  else out=v+" = "+mfmt(-b/(2*a))+" ± "+mfmt(Math.sqrt(-D)/(2*Math.abs(a)))+"i (no real solutions)"}
+ return s+"\n→ "+out}
+function calc(l){
+ var s=l.replace(/[’‘]/g,"'").replace(/^(please\s+)?(what is|what's|whats|calculate|solve|compute|evaluate|find|simplify|how much is)\s+/,"").replace(/\s*\?+\s*$/,"").replace(/\s*=\s*$/,"").trim();
+ if(!s)return null;
+ if(s.indexOf("=")>-1)return solveEq(s);
+ var N="(\\d+(?:\\.\\d+)?|\\([^)]*\\))",e=s.replace(/(\d),(?=\d{3})/g,"$1").replace(/(\d)\s*x\s*(?=[\d(])/g,"$1*");
+ e=e.replace(new RegExp("(\\d+(?:\\.\\d+)?)\\s*%\\s*of\\s*"+N,"g"),"($1/100*$2)")
+  .replace(new RegExp("square root of\\s*"+N,"g"),"sqrt($1)").replace(new RegExp("cube root of\\s*"+N,"g"),"cbrt($1)")
+  .replace(new RegExp("factorial of\\s*(\\d+)","g"),"fac($1)")
+  .replace(new RegExp("square of\\s*"+N,"g"),"($1^2)").replace(new RegExp("cube of\\s*"+N,"g"),"($1^3)")
+  .replace(new RegExp(N+"\\s*squared","g"),"($1^2)").replace(new RegExp(N+"\\s*cubed","g"),"($1^3)")
+  .replace(new RegExp("\\b(sin|cos|tan|log|ln|sqrt|cbrt|abs)\\s*(?:of\\s*)?(\\d+(?:\\.\\d+)?)","g"),"$1($2)")
+  .replace(/\b(plus|added to)\b/g,"+").replace(/\b(minus|subtract)\b/g,"-").replace(/\b(multiplied by|times|into)\b/g,"*").replace(/\b(divided by|over)\b/g,"/")
+  .replace(/\b(to the power of|raised to|power)\b/g,"^").replace(/\b(mod|modulo)\b/g,"%").replace(/÷/g,"/").replace(/×/g,"*");
+ return evalMath(e,s)}
+var SL={gud:"good",gd:"good",idk:"i don't know",idc:"i don't care",u:"you",ur:"your",r:"are",pls:"please",plz:"please",thx:"thanks",thnx:"thanks",tnx:"thanks",thanx:"thanks",ty:"thanks",bcz:"because",bcoz:"because",coz:"because",cuz:"because",abt:"about",wat:"what",wht:"what",hw:"how",wen:"when",hru:"how are you",wru:"where are you",wyd:"what are you doing",sup:"what's up",wassup:"what's up",wsp:"what's up",nvm:"never mind",ik:"i know",ikr:"i know right",rn:"right now",tmrw:"tomorrow",tmr:"tomorrow","2day":"today","2moro":"tomorrow",gn:"good night",gm:"good morning",gr8:"great",l8r:"later",b4:"before",k:"okay",kk:"okay",ok:"okay",yup:"yes",yep:"yes",yeah:"yes",nah:"no",nope:"no",dis:"this",dat:"that",wid:"with",bt:"but",luv:"love",hv:"have",cn:"can",dnt:"don't",dont:"don't",cant:"can't",wont:"won't",im:"i'm",ive:"i've",whats:"what's",wats:"what's",ppl:"people",bday:"birthday",frnd:"friend"};
+var ABBR={lol:"laughing out loud",rofl:"rolling on the floor laughing",omg:"oh my God",brb:"be right back",btw:"by the way",fyi:"for your information",asap:"as soon as possible",imo:"in my opinion",imho:"in my humble opinion",tbh:"to be honest",ttyl:"talk to you later",gtg:"got to go",bff:"best friends forever",dm:"direct message",afk:"away from keyboard",np:"no problem",irl:"in real life",smh:"shaking my head",fomo:"fear of missing out",yolo:"you only live once",diy:"do it yourself",faq:"frequently asked questions",eta:"estimated time of arrival",aka:"also known as",ceo:"Chief Executive Officer",atm:"Automated Teller Machine",gps:"Global Positioning System",cpu:"Central Processing Unit",gpu:"Graphics Processing Unit",ram:"Random Access Memory",rom:"Read-Only Memory",usb:"Universal Serial Bus",wifi:"Wireless Fidelity (wireless internet)",pdf:"Portable Document Format",html:"HyperText Markup Language",css:"Cascading Style Sheets",url:"Uniform Resource Locator",http:"HyperText Transfer Protocol",vpn:"Virtual Private Network",sms:"Short Message Service",pin:"Personal Identification Number",ngo:"Non-Governmental Organisation",nasa:"National Aeronautics and Space Administration",isro:"Indian Space Research Organisation",dna:"Deoxyribonucleic acid",un:"United Nations",gdp:"Gross Domestic Product",mba:"Master of Business Administration"};
+function slangFix(t){return t.indexOf("=")>-1?t:t.replace(/[a-z0-9']+/gi,function(w){var r=SL[w.toLowerCase()];return r===undefined?w:r})}
+function abbrAnswer(t){var m=t.toLowerCase().replace(/[?!.]+$/,"").match(/^(?:what(?:'s| is| does)|whats|meaning of|full form of|expand|define)\s+(?:(?:the )?(?:full form|meaning) of\s+)?([a-z0-9&]{2,8})(?:\s+(?:mean|means|stand for|stands for))?$/);if(!m)return null;var k=m[1],v=SL[k]||ABBR[k];return v?k.toUpperCase()+" = "+v.charAt(0).toUpperCase()+v.slice(1).replace(/'/g,"\u2019")+".":null}
+var TZ={tokyo:"Asia/Tokyo",japan:"Asia/Tokyo",london:"Europe/London",uk:"Europe/London","new york":"America/New_York",nyc:"America/New_York",usa:"America/New_York","los angeles":"America/Los_Angeles","san francisco":"America/Los_Angeles",chicago:"America/Chicago",toronto:"America/Toronto",canada:"America/Toronto",delhi:"Asia/Kolkata","new delhi":"Asia/Kolkata",mumbai:"Asia/Kolkata",india:"Asia/Kolkata",chandigarh:"Asia/Kolkata",mohali:"Asia/Kolkata",punjab:"Asia/Kolkata",kolkata:"Asia/Kolkata",dubai:"Asia/Dubai",uae:"Asia/Dubai",paris:"Europe/Paris",france:"Europe/Paris",berlin:"Europe/Berlin",germany:"Europe/Berlin",rome:"Europe/Rome",madrid:"Europe/Madrid",moscow:"Europe/Moscow",istanbul:"Europe/Istanbul",cairo:"Africa/Cairo",lagos:"Africa/Lagos",nairobi:"Africa/Nairobi",johannesburg:"Africa/Johannesburg",karachi:"Asia/Karachi",pakistan:"Asia/Karachi",dhaka:"Asia/Dhaka",kathmandu:"Asia/Kathmandu",nepal:"Asia/Kathmandu",bangkok:"Asia/Bangkok",singapore:"Asia/Singapore","hong kong":"Asia/Hong_Kong",beijing:"Asia/Shanghai",china:"Asia/Shanghai",shanghai:"Asia/Shanghai",seoul:"Asia/Seoul",sydney:"Australia/Sydney",australia:"Australia/Sydney",melbourne:"Australia/Melbourne",auckland:"Pacific/Auckland","mexico city":"America/Mexico_City","sao paulo":"America/Sao_Paulo",riyadh:"Asia/Riyadh",doha:"Asia/Qatar",colombo:"Asia/Colombo",jakarta:"Asia/Jakarta",utc:"UTC",gmt:"UTC"};
+function worldTime(c){var z=TZ[c.replace(/\.$/,"").replace(/^the\s+/,"")];if(!z)return "I don\u2019t have \u201c"+c+"\u201d yet. Try Tokyo, London, New York, Dubai, Sydney, Delhi, or Paris.";var d=new Date();return "In "+c.replace(/\b\w/g,function(x){return x.toUpperCase()})+" it\u2019s "+d.toLocaleTimeString([],{timeZone:z,hour:"numeric",minute:"2-digit",second:"2-digit"})+" on "+d.toLocaleDateString(undefined,{timeZone:z,weekday:"long",day:"numeric",month:"long"})+" ("+z.replace(/_/g," ")+")."}
+var EV={"new year":[0,1],"christmas":[11,25],"halloween":[9,31],"valentine's day":[1,14],"valentines day":[1,14],"republic day":[0,26],"independence day":[7,15],"teachers day":[8,5],"children's day":[10,14]},MON=["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
+function countdown(x){x=x.replace(/[?!.]+$/,"").replace(/^(the|my)\s+/,"").trim();var md=EV[x],now=new Date(),y=now.getFullYear(),yr=null;
+ if(!md){var a=x.match(/^(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3})[a-z]*(?:\s+(\d{4}))?$/),b=x.match(/^([a-z]{3})[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?$/),mo=-1,dy=0;
+  if(a){dy=+a[1];mo=MON.indexOf(a[2]);yr=a[3]}else if(b){dy=+b[2];mo=MON.indexOf(b[1]);yr=b[3]}
+  if(mo>=0&&dy>0&&dy<32)md=[mo,dy]}
+ if(!md)return null;
+ var t0=new Date(y,now.getMonth(),now.getDate()),tg=new Date(yr?+yr:y,md[0],md[1]);if(!yr&&tg<t0)tg=new Date(y+1,md[0],md[1]);
+ var n=Math.round((tg-t0)/864e5),lb=x.replace(/\b\w/g,function(c){return c.toUpperCase()});
+ if(n<0)return lb+" was "+(-n)+" day"+(n===-1?"":"s")+" ago.";
+ return n===0?"That\u2019s today!":n+" day"+(n===1?"":"s")+" until "+lb+" ("+tg.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long",year:"numeric"})+")."}
+var OFF="I can\u2019t reach live data from this preview page. Once MiniAI is hosted on your own site (Netlify or GitHub Pages), this works.",CUR="usd inr eur gbp jpy cad aud aed cny sgd chf pkr bdt npr lkr sar zar nzd krw thb myr idr rub brl mxn try hkd".split(" "),CG={bitcoin:"bitcoin",btc:"bitcoin",ethereum:"ethereum",eth:"ethereum",dogecoin:"dogecoin",doge:"dogecoin",solana:"solana"};
+function getJSON(u){var c=new AbortController(),tm=setTimeout(function(){c.abort()},8000);return fetch(u,{signal:c.signal}).then(function(r){clearTimeout(tm);if(!r.ok)throw 0;return r.json()})}
+function wx(c){return c===0?"clear sky":c<4?"partly cloudy":c<50?"foggy":c<60?"drizzle":c<70?"rain":c<80?"snow":c<86?"rain showers":c<90?"snow showers":"thunderstorm"}
+function weather(city){
+ var go=function(la,lo,lb){return getJSON("https://api.open-meteo.com/v1/forecast?latitude="+la+"&longitude="+lo+"&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code").then(function(d){var c=d.current;return "Weather in "+lb+" right now: "+wx(c.weather_code)+", "+c.temperature_2m+"\u00b0C (feels like "+c.apparent_temperature+"\u00b0C), humidity "+c.relative_humidity_2m+"%, wind "+c.wind_speed_10m+" km/h."})};
+ if(!city)return new Promise(function(res){if(!navigator.geolocation)return res("Tell me a city, like: weather in Delhi.");navigator.geolocation.getCurrentPosition(function(p){res(go(p.coords.latitude.toFixed(2),p.coords.longitude.toFixed(2),"your location").catch(function(){return OFF}))},function(){res("I couldn\u2019t get your location. Try: weather in Delhi.")},{timeout:8000})});
+ return getJSON("https://geocoding-api.open-meteo.com/v1/search?name="+encodeURIComponent(city)+"&count=1").then(function(g){if(!g.results||!g.results[0])return "I couldn\u2019t find a place called \u201c"+city+"\u201d.";var r=g.results[0];return go(r.latitude,r.longitude,r.name+(r.country?", "+r.country:""))}).catch(function(){return OFF})}
+function crypto(id){return getJSON("https://api.coingecko.com/api/v3/simple/price?ids="+id+"&vs_currencies=usd,inr&include_24hr_change=true").then(function(d){var p=d[id];return id.charAt(0).toUpperCase()+id.slice(1)+" is $"+p.usd.toLocaleString()+" (\u20b9"+p.inr.toLocaleString()+"), "+(p.usd_24h_change>=0?"up ":"down ")+Math.abs(p.usd_24h_change).toFixed(2)+"% in the last 24 hours."}).catch(function(){return OFF})}
+function money(a,f,t){return getJSON("https://open.er-api.com/v6/latest/"+f).then(function(d){var r=d.rates&&d.rates[t];if(!r)throw 0;return a+" "+f+" = "+mfmt(a*r)+" "+t+" (live rate: 1 "+f+" = "+mfmt(r)+" "+t+")"}).catch(function(){return OFF})}
+var FILE=null;
+function kb(n){return n<1024?n+" B":n<1048576?(n/1024).toFixed(1)+" KB":(n/1048576).toFixed(1)+" MB"}
+var STOP=new Set("the and but for with are was were been this that from you your they them their his her our not yes does did have has had will would can could should its what which who there here than then about into over out more most some any all very just also because when how why too let get got one two".split(" "));
+function words(t){return (t.toLowerCase().match(/[a-z\u00c0-\u024f']{3,}/g)||[]).filter(function(w){return !STOP.has(w)})}
+function topWords(t,n){var c={};words(t).forEach(function(w){c[w]=(c[w]||0)+1});return Object.keys(c).sort(function(a,b){return c[b]-c[a]}).slice(0,n)}
+function summarize(t){var s=(t.replace(/\s+/g," ").match(/[^.!?]+[.!?]+|[^.!?]+$/g)||[]).map(function(x){return x.trim()}).filter(function(x){return x.length>25});if(!s.length)return "There isn’t enough text to summarize.";var f={};words(t).forEach(function(w){f[w]=(f[w]||0)+1});var sc=s.map(function(x,i){var ws=words(x);return {i:i,x:x,v:ws.reduce(function(a,w){return a+f[w]},0)/(ws.length||1)}});return sc.sort(function(a,b){return b.v-a.v}).slice(0,3).sort(function(a,b){return a.i-b.i}).map(function(p){return "• "+p.x}).join("\n")}
+function stats(){var t=FILE.text;return {w:(t.match(/\S+/g)||[]).length,ln:t.split(/\r?\n/).length,c:t.length}}
+function fileInfo(){if(FILE.isImg)return imgInfo();var s=stats(),tp=topWords(FILE.text,5);return "Got “"+FILE.name+"” ("+kb(FILE.size)+"): "+s.w+" words across "+s.ln+" lines."+(tp.length?" Main topics: "+tp.join(", ")+".":"")+"\nTry: summarize the file, find <word> in the file, or word count. Your file stays on your device."}
+function fileQuery(l){
+ var ref=/\b(file|document|doc|attachment|upload(?:ed)?|image|picture|photo|pic|screenshot|pdf)\b/.test(l),m;
+ if(/^(remove|clear|delete|detach)\b.*\b(file|document|attachment|upload)/.test(l)){FILE=null;showBar();return "Okay, I’ve removed the file."}
+ if(!/\b(summari[sz]e|summary|tldr|word count|how many words|count (?:the )?words|find|search|look for|what(?:'s| is) in|what do you see|what does it say|tell me about|explain|describe|analy[sz]e|read|look at|ocr)\b/.test(l))return null;
+ if(!FILE&&!ref)return null;
+ if(FILE&&!ref&&!/\b(it|this|that)\b|word count|how many words|count (?:the )?words/.test(l))return null;
+ if(!FILE)return "No file attached yet. Tap the 📎 button to add one (text, notes, CSV, or an image).";
+ if(SAMPLE&&(FILE.blob||FILE.text!=null)&&!/\b(find|search|look for)\b.*\bin\b|word count|how many words|count (?:the )?words/.test(l))return askFile(l);
+ if(FILE.text==null)return FILE.isImg?imgInfo():"“"+FILE.name+"” ("+kb(FILE.size)+") isn’t a text file, so I can’t read inside it. Try a .txt, .md, .csv or .json file.";
+ var t=FILE.text;
+ if(/summari|summary|tldr/.test(l))return "Summary of “"+FILE.name+"”:\n"+summarize(t);
+ if(m=l.match(/\b(?:find|search(?: for)?|look for)\s+(.+?)\s+in\s+(?:the |my |this |that )?(?:file|document|doc|attachment|upload\w*|it|text)$/)){var q0=m[1].replace(/^["“]|["”]$/g,""),hits=[];t.split(/\r?\n/).forEach(function(x,i){if(x.toLowerCase().indexOf(q0)>-1)hits.push((i+1)+": "+(x.length>140?x.slice(0,140)+"…":x))});return hits.length?hits.length+" line"+(hits.length>1?"s":"")+" mention “"+q0+"”:\n"+hits.slice(0,6).join("\n")+(hits.length>6?"\n…and "+(hits.length-6)+" more.":""):"I couldn’t find “"+q0+"” in the file."}
+ if(/word|how many/.test(l)){var s=stats();return "“"+FILE.name+"” has "+s.w+" words, "+s.ln+" lines and "+s.c+" characters."}
+ return fileInfo()}
+var SAMPLE=null,CDN="https://cdnjs.cloudflare.com/ajax/libs/";
+function loadScript(u){return new Promise(function(res,rej){var e=document.createElement("script");e.src=u;e.onload=res;e.onerror=function(){rej(new Error("load"))};document.head.appendChild(e)})}
+async function readPDF(f){await loadScript(CDN+"pdf.js/3.11.174/pdf.min.js");pdfjsLib.GlobalWorkerOptions.workerSrc=CDN+"pdf.js/3.11.174/pdf.worker.min.js";var doc=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise,out=[],n=Math.min(doc.numPages,60);for(var i=1;i<=n;i++){var pg=await doc.getPage(i),c=await pg.getTextContent();out.push(c.items.map(function(x){return x.str}).join(" "))}return out.join("\n\n")}
+async function readDocx(f){await loadScript(CDN+"mammoth/1.6.0/mammoth.browser.min.js");return (await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value}
+async function ocr(f){await loadScript(CDN+"tesseract.js/5.0.5/tesseract.min.js");return ((await Tesseract.recognize(f,"eng")).data.text||"").trim()}
+async function objects(f){await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js");await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js");var m=await cocoSsd.load(),im=new Image();im.src=URL.createObjectURL(f);await im.decode();var c={};(await m.detect(im)).forEach(function(x){c[x.class]=(c[x.class]||0)+1});return Object.keys(c).map(function(k){return c[k]>1?c[k]+" × "+k:"a "+k})}
+function imgInfo(){var l=FILE.labels||[],t=(FILE.text||"").replace(/\s+/g," ").trim();if(!l.length&&!t)return "I couldn’t find objects or readable text in “"+FILE.name+"”.";return "Here’s what I found in “"+FILE.name+"”:\n"+(l.length?"• I can see: "+l.join(", ")+"\n":"")+(t?"• Text in the image: “"+t.slice(0,400)+(t.length>400?"…":"")+"”":"• No readable text found.")}
+function askFile(q){var p=FILE.blob?"The user attached an image named “"+FILE.name+"”.\n":"The user attached a file named “"+FILE.name+"” with this text:\n\"\"\"\n"+FILE.text.slice(0,20000)+"\n\"\"\"\n",o={modelTier:"quick",cache:false};if(FILE.blob)o.images=[FILE.blob];return SAMPLE(p+"The user says: "+q+"\nReply helpfully in plain text only, with no markdown.",o).then(function(r){return r.text}).catch(function(e){return e&&e.code==="not_granted"?"I need your permission to use Claude for this. Please allow it and try again.":"I couldn’t analyse that just now. Please try again."})}
+var DICT={
+"goat":"slang!|short for “greatest of all time”: someone at the very top of their field. (Also a farm animal with horns.)|Messi is the GOAT of football.|legend,champion|",
+"rizz":"slang!|charm or skill at attracting someone|He’s got serious rizz.|charm,charisma|",
+"no cap":"slang!|no lie, I’m being honest|That was the best meal ever, no cap.|honestly,for real|",
+"cap":"slang|a lie or exaggeration (“that’s cap” = that’s false). Also a hat or a limit.|You scored 100 goals? Cap.|lie,fib|truth",
+"sus":"slang!|suspicious or shady|That email looks sus.|suspicious,shady|",
+"based":"slang!|being yourself and unbothered by what others think||authentic|",
+"bruh":"slang!|an expression of disbelief or annoyance, from “brother”|Bruh, that’s not funny.|bro,dude|",
+"yeet":"slang!|to throw something with force|He yeeted the ball over the fence.|throw,toss|",
+"cringe":"slang!|awkward or embarrassing to watch|That video was so cringe.|awkward,embarrassing|",
+"glow up":"slang!|a big positive change in how someone looks or lives|Her glow up this year is amazing.|makeover,transformation|",
+"simp":"slang!|someone who does too much for a person they like|||",
+"vibe":"slang|a mood or feeling a person or place gives off|This café has a calm vibe.|mood,atmosphere|",
+"vibe check":"slang!|checking someone’s mood or the mood of a place|||",
+"lowkey":"slang!|slightly, or secretly|I lowkey want pizza.|secretly,kind of|highkey",
+"highkey":"slang!|very much, openly|I highkey love this song.|really,totally|lowkey",
+"ngl":"slang!|not gonna lie, to be honest|Ngl, that was hard.|honestly|",
+"ong":"slang!|on God, I swear it’s true|||",
+"fr":"slang!|for real, seriously|That’s so true, fr.|seriously,really|",
+"drip":"slang!|stylish clothes or a stylish look|Check out his drip.|style,swag|",
+"bussin":"slang!|really good, especially food|This pizza is bussin.|delicious,great|",
+"delulu":"slang!|delusional, believing something unlikely will happen|||",
+"main character":"slang!|someone who acts as if their life is a movie starring them|||",
+"touch grass":"slang!|go outside and take a break from the internet|||",
+"ick":"slang!|a sudden feeling of disgust about someone|||",
+"npc":"slang!|a person who seems to act on autopilot, like a background character in a game|||",
+"aura":"slang!|your overall cool or energy, often counted as points|||",
+"slay":"slang!|to do something extremely well|She slayed that performance.|excel,nail it|flop",
+"yap":"slang!|to talk a lot, often about nothing|||",
+"bet":"slang|okay, sure, deal. Also to risk money on an outcome.|“Meet at 6?” “Bet.”|deal,okay|",
+"salty":"slang|upset or bitter. Also tasting of salt.|He’s salty about losing.|bitter,annoyed|",
+"lit":"slang|exciting or great. Also past tense of “light”.|The party was lit.|awesome,amazing|boring",
+"mid":"slang|average or not impressive|The movie was mid.|average,so-so|",
+"ghost":"slang|to suddenly stop replying to someone. Also a spirit of a dead person.|He ghosted me.|ignore|",
+"flex":"slang|to show off. Also to bend a muscle.|Stop flexing your new phone.|show off,brag|",
+"stan":"slang|to be a very big fan of someone|I stan this band.|fan,admire|",
+"tea":"slang|gossip (“spill the tea”). Also a hot drink made from leaves.|Spill the tea!|gossip|",
+"snack":"slang|an attractive person. Also a small bit of food.|||",
+"fam":"slang|close friends or family|Love you, fam.|friends,crew|",
+"bestie":"slang|best friend|My bestie is coming over.|best friend,buddy|",
+"fire":"slang|really good. Also what burns and gives heat.|This song is fire.|amazing,great|",
+"cooked":"slang|in serious trouble or doomed. Also food prepared with heat.|I forgot the homework, I’m cooked.|doomed|",
+"chill":"slang|to relax, or calm and easygoing. Also mildly cold.|Let’s chill at home.|relax,calm|",
+"bro":"slang|friend or brother|Thanks, bro.|buddy,dude|",
+"happy":"adj|feeling or showing pleasure|She was happy with her result.|glad,joyful,cheerful|sad,unhappy",
+"sad":"adj|feeling unhappy or sorrowful|He felt sad when his friend left.|unhappy,gloomy,down|happy,cheerful",
+"angry":"adj|feeling strong displeasure|She was angry about the delay.|mad,furious,upset|calm,pleased",
+"big":"adj|of large size or great importance|A big dog ran past.|large,huge,giant|small,tiny",
+"small":"adj|of little size|It’s a small village.|tiny,little,mini|big,large",
+"fast":"adj|moving quickly|A fast train.|quick,rapid,speedy|slow",
+"slow":"adj|moving or happening at low speed|A slow walk.|sluggish,gradual|fast,quick",
+"hot":"adj|having a high temperature|The tea is hot.|warm,boiling,scorching|cold,cool",
+"cold":"adj|having a low temperature|A cold morning.|chilly,freezing,cool|hot,warm",
+"smart":"adj|clever and quick to learn|A smart student.|clever,intelligent,bright|dull,foolish",
+"beautiful":"adj|very pleasing to look at or experience|A beautiful sunset.|lovely,gorgeous,stunning|ugly,plain",
+"brave":"adj|ready to face danger or pain|The brave firefighter saved the cat.|courageous,fearless,bold|cowardly,timid",
+"kind":"adj|friendly, generous, and caring|She is kind to everyone.|caring,gentle,generous|cruel,mean",
+"friend":"noun|a person you know well and like|He is my best friend.|pal,buddy,companion|enemy",
+"money":"noun|what people use to buy things|She saved her money.|cash,funds,currency|",
+"easy":"adj|needing little effort|An easy question.|simple,effortless|hard,difficult",
+"difficult":"adj|needing a lot of effort or skill|A difficult exam.|hard,tough,challenging|easy,simple",
+"strong":"adj|having great power or force|A strong wind.|powerful,sturdy,tough|weak,frail",
+"weak":"adj|lacking strength|A weak signal.|feeble,frail,fragile|strong,powerful",
+"good":"adj|of high quality or pleasant|A good book.|great,fine,excellent|bad,poor",
+"bad":"adj|of poor quality or unpleasant|A bad day.|poor,awful,terrible|good,great",
+"abundant":"adj|existing in large amounts|Fruit is abundant in summer.|plentiful,ample|scarce",
+"ambiguous":"adj|having more than one possible meaning|An ambiguous answer.|unclear,vague|clear",
+"authentic":"adj|real and genuine, not fake|An authentic painting.|genuine,real|fake,false",
+"candid":"adj|honest and direct|A candid opinion.|frank,honest|evasive",
+"cautious":"adj|careful to avoid danger or mistakes|Be cautious on wet roads.|careful,wary|reckless",
+"concise":"adj|short and clear|A concise summary.|brief,succinct|wordy",
+"diligent":"adj|working hard and carefully|A diligent student.|hardworking,careful|lazy",
+"eloquent":"adj|speaking or writing clearly and beautifully|An eloquent speech.|articulate,fluent|",
+"essential":"adj|absolutely necessary|Water is essential for life.|vital,crucial|optional",
+"generous":"adj|willing to give more than expected|A generous gift.|giving,kind|selfish,stingy",
+"genuine":"adj|truly what it is said to be; sincere|A genuine smile.|real,sincere|fake",
+"gratitude":"noun|the feeling of being thankful|She showed gratitude.|thankfulness,appreciation|ingratitude",
+"humble":"adj|not proud or arrogant|He stayed humble after winning.|modest,unassuming|arrogant,proud",
+"inspire":"verb|to fill someone with the urge to do something good|Her story inspires me.|motivate,encourage|discourage",
+"loyal":"adj|faithful to a person or cause|A loyal friend.|faithful,devoted|disloyal",
+"meticulous":"adj|very careful about every detail|A meticulous planner.|thorough,precise|careless",
+"nostalgia":"noun|a warm, wistful longing for the past|The old song filled him with nostalgia.|longing,reminiscence|",
+"optimistic":"adj|hopeful about the future|An optimistic outlook.|hopeful,positive|pessimistic",
+"patience":"noun|the ability to stay calm while waiting|Learning needs patience.|tolerance,calmness|impatience",
+"persuade":"verb|to convince someone to do or believe something|She persuaded him to join.|convince,influence|dissuade",
+"reliable":"adj|can be trusted to do what is expected|A reliable car.|dependable,trustworthy|unreliable",
+"sincere":"adj|honest and free from pretence|A sincere apology.|honest,genuine|insincere",
+"wisdom":"noun|good judgment gained from experience|Wisdom comes with age.|insight,sense|foolishness",
+"vulnerable":"adj|open to being hurt or attacked|Young plants are vulnerable to frost.|exposed,defenceless|protected"
+};
+function dkey(w){w=(w||"").toLowerCase().trim();if(DICT[w])return w;var c=[w.replace(/s$/,""),w.replace(/es$/,""),w.replace(/ed$/,""),w.replace(/d$/,""),w.replace(/ing$/,""),w.replace(/ing$/,"e"),w.replace(/ied$/,"y"),w.replace(/ies$/,"y")];for(var i=0;i<c.length;i++)if(c[i]!==w&&DICT[c[i]])return c[i];return null}
+function dictAns(w){var k=dkey(w);if(!k)return null;var p=DICT[k].split("|"),o=k+" ("+p[0].replace("!","")+"): "+p[1]+(/[.!?)]$/.test(p[1])?"":".");if(p[2])o+="\nExample: “"+p[2]+"”";if(p[3])o+="\nSimilar: "+p[3].split(",").join(", ");if(p[4])o+="\nOpposite: "+p[4].split(",").join(", ");return o}
+function webDef(w){return getJSON("https://api.dictionaryapi.dev/v2/entries/en/"+encodeURIComponent(w)).then(function(d){var e=d[0],o=e.word+(e.phonetic?"  "+e.phonetic:"")+"\n";e.meanings.slice(0,3).forEach(function(m){var f=m.definitions[0];o+="• "+m.partOfSpeech+": "+f.definition+(f.example?" (e.g. “"+f.example+"”)":"")+"\n"});return o.trim()}).catch(function(){return null})}
+function unknown(w){var x=suggest(w);return "I don’t have “"+w+"” in my dictionary yet."+(x.length?" Did you mean: "+x.join(", ")+"?":" Once MiniAI is hosted online, I can look up almost any English word.")}
+function related(w,kind){w=topic(w);var k=dkey(w),i=kind==="syn"?3:4,lab=kind==="syn"?"Words similar to":"Opposites of",f=kind==="syn"?"synonyms":"antonyms";
+ if(k){var p=DICT[k].split("|");if(p[i])return lab+" “"+w+"”: "+p[i].split(",").join(", ")+"."}
+ return getJSON("https://api.dictionaryapi.dev/v2/entries/en/"+encodeURIComponent(w)).then(function(d){var a=[];d[0].meanings.forEach(function(m){a=a.concat(m[f]||[]);m.definitions.forEach(function(x){a=a.concat(x[f]||[])})});a=a.filter(function(x,j){return a.indexOf(x)===j}).slice(0,8);return a.length?lab+" “"+w+"”: "+a.join(", ")+".":"I couldn’t find any for “"+w+"”."}).catch(function(){return k?"I don’t have any saved for “"+w+"”.":"That word isn’t in my built-in dictionary, and I can’t reach the online one from here."})}
+function example(w){w=topic(w);var k=dkey(w),p=k?DICT[k].split("|"):[];return p[2]?"“"+p[2]+"”":webDef(w).then(function(r){return r||unknown(w)})}
+function slangHint(l){var ws=l.replace(/[^a-z' ]/g," ").split(/\s+/),i,k;for(i=0;i<ws.length;i++){k=dkey(ws[i]+" "+(ws[i+1]||""))||dkey(ws[i]);if(k&&/^slang!/.test(DICT[k]))return k}return null}
+var HIST=[],AIOK=null,FALLBACK=/^(I don’t have “|Good question\. I’m a small offline|I’m listening|That word isn’t in my built-in)/,WANT_AI=/^(explain|why\b|how (does|do|did|can|come)|teach me|compare|difference between|what happens)/i;
+function askAI(text){var m=HIST.concat([{role:"user",content:text}]),p=Promise.resolve(null);
+ if(AIOK!==false)p=fetch("/.netlify/functions/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:m,name:mem.name||""})}).then(function(r){if(r.status===404||r.status===405)AIOK=false;if(!r.ok)throw 0;AIOK=true;return r.json()}).then(function(d){return d.reply||null}).catch(function(){return null});
+ return p.then(function(a){if(a||!SAMPLE)return a;var pr="You are MiniAI, a friendly, concise assistant. Recent chat:\n"+HIST.map(function(x){return x.role+": "+x.content}).join("\n")+"\nuser: "+text+"\nReply in plain text, no markdown, under 120 words.";return SAMPLE(pr,{modelTier:"quick",cache:false}).then(function(r){return r.text}).catch(function(){return null})})}
+function reply(raw){
+ var t0=raw.trim().replace(/[’‘]/g,"'"),ab=abbrAnswer(t0);if(ab)return ab;var t=/^(remember|update|forget|my |call me)/i.test(t0)?t0:slangFix(t0),l=t.toLowerCase().replace(/^please\s+/,"").replace(/[?!.]+$/,""),m;
+ if(!t)return "Type something and I’ll do my best.";
+ if(/^\/?help$|what can you do|^commands$/.test(l))return "Here’s what I can do:\n• Define words and things: define gravity, what is a volcano\n• Tell you about famous people: who is Marie Curie?\n• Remember facts: remember that my favourite game is Chess\n• Recall them: what’s my favourite game? (or “what do you know about me”)\n• Update or forget: update my favourite game to Ludo, forget my favourite game, forget all\n• Maths: 12 * (3 + 4), 15% of 200, square root of 144, 5!, sin 30, 2 to the power of 8\n• Equations: 2x + 3 = 11, x^2 - 5x + 6 = 0\n• Exact time and date right now, time in other cities (time in Tokyo), countdowns (days until Christmas)\n• Live data once hosted on your own site: weather in Delhi, bitcoin price, 100 usd to inr\n• Slang works too (gud, idk, idc, u, thx). Ask: what does idk mean? Or: full form of CPU\n• Tap 🎤 to talk to me, or 📎 to attach a photo, PDF, Word or text file, then ask: what is in this image, summarize the file, find tax in the file, word count\n• Dictionary and slang: define goat, synonym of happy, opposite of hot, use brave in a sentence\n• Smart answers: when an AI service is connected, I send questions I can’t answer myself to it (try: explain how rainbows form)\n• Jokes and fun facts";
+ if(/^(hi|hello|hey|hii+|namaste|sat sri akal|good (morning|afternoon|evening))\b/.test(l)){var h=new Date().getHours();return mem.name?"Hello"+name()+"! Good to see you again. What shall we explore?":"Hello! I’m MiniAI. What’s your name?"}
+ if(/how are you|how r u|how's it going/.test(l))return "I’m doing great, thanks for asking"+name()+"! How about you?";
+ if(/^(i am|i'm|im) (fine|good|great|well|okay|ok)\b/.test(l))return "Glad to hear it! Ask me about a word, a thing, or a famous person.";
+ if(/(who are you|your name|who made you)/.test(l))return "I’m MiniAI, a small assistant that runs right in your browser. I know definitions, famous people, and whatever you teach me about yourself.";
+ if(/^(thanks|thank you|thx|ty)\b/.test(l))return "You’re welcome! Happy to help.";
+ if(/^i don't know|^no idea\b/.test(l))return "That’s okay! Want a fun fact or a joke? Or ask me to define something.";
+ if(/^you are (good|great|awesome|smart|nice|cool|amazing|the best)/.test(l))return "Thank you, that’s kind of you!";
+ if(/^(i don't care|whatever)\b/.test(l))return "Fair enough. I’m here whenever you want to ask something.";
+ if(/^what's up\b/.test(l))return "Not much, just ready to help"+name()+". What’s up with you?";
+ if(/^what are you doing/.test(l))return "Just waiting to answer your questions!";
+ if(/^(good|great|nice|cool|awesome|fine|okay|yes|i know( right)?)$/.test(l))return "Great! What would you like to do next?";
+ if(/^(no|never mind)$/.test(l))return "No problem. Tell me whenever you need something.";
+ if(/^(lol|lmao|rofl|ha(ha)+|he(he)+)$/.test(l))return "Glad that made you smile!";
+ if(/^brb$/.test(l))return "Okay, I’ll be here.";
+ if(/^(bye|goodbye|see you|good night|cya)\b/.test(l))return "Goodbye"+name()+"! Your notes stay saved in this browser.";
+ if(/\b(joke|funny)\b/.test(l))return pick(JOKES);
+ if(/\b(fact|fun fact|surprise me|something interesting)\b/.test(l))return pick(FACTS);
+ var fq=fileQuery(l);if(fq)return fq;
+ var cmd=/^(remember|update|forget|my |call me)/.test(l);
+ if(!cmd){
+  if(m=l.match(/\b(?:time|clock)\b.*\bin ([a-z. ]+)$/))return worldTime(m[1].replace(/\s+(right now|now|today)$/,"").trim());
+  if(m=l.match(/\bdays?\s+(?:left\s+)?(?:until|till|to|for)\s+(.+)$/)){var cd=countdown(m[1]);if(cd)return cd}
+  if(/\bweather\b/.test(l)&&!/^(define|meaning)/.test(l)){m=l.match(/\b(?:in|at|for)\s+([a-z .,]+?)(?:\s+(?:today|now|right now|tomorrow))?$/);var wc=m?m[1].trim():"";return weather(/^(here|me|my location|my city)$/.test(wc)?"":wc)}
+  var cg=l.match(/\b(bitcoin|btc|ethereum|eth|dogecoin|doge|solana)\b/);if(cg&&/price|worth|rate|cost|how much|value|^\w+$/.test(l))return crypto(CG[cg[1]]);
+  var cm=l.match(/^(?:convert\s+)?(\d+(?:\.\d+)?)\s*([a-z]{3})\s*(?:to|in|into)\s*([a-z]{3})$/);if(cm&&CUR.indexOf(cm[2])>-1&&CUR.indexOf(cm[3])>-1)return money(+cm[1],cm[2].toUpperCase(),cm[3].toUpperCase());
+  if(/\bam i (online|connected)\b|internet connection/.test(l))return navigator.onLine?"Yes, your device reports that it’s online.":"Your device reports that it’s offline right now."}
+ if(/\b(time|clock)\b|\bdate\b|\btoday\b|\bwhat (day|year|month)\b|\b(day|year|month) is it\b/.test(l)&&/^(what|whats|what's|tell|show|give|current|exact|now|which|do you know|time|date)|right now/.test(l)&&!/\b(my|mean|meaning|define|definition|of time|birthday)\b/.test(l))return nowText(l);
+ // memory commands
+ if(/^(show |list )?(my )?memor(y|ies)$|what do you (know|remember) about me|what have you learned about me/.test(l)){var ks=Object.keys(mem).sort();return ks.length?"Here’s what I remember about you:\n"+ks.map(function(k){return "• "+k+": "+mem[k]}).join("\n"):"I don’t know anything about you yet. Try: “My name is Sam”."}
+ if(/^forget (all|everything)$/.test(l)){mem={};save();return "Done. I’ve forgotten everything about you."}
+ if(m=l.match(/^(?:please )?forget (?:that )?(.+)$/)){var fk=nk(m[1]);if(fk in mem){delete mem[fk];save();return "Done. I’ve forgotten your "+fk+"."}return "I don’t have a saved “"+fk+"” to forget."}
+ if(m=t.match(/^(?:please )?update (?:my )?(.+?) to (.+)$/i)){var uk=nk(m[1]);if(!(uk in mem))return "I don’t have a saved “"+uk+"” yet. Tell me to remember it first.";return fact(uk,m[2].replace(/[.!?]+$/,"").trim())}
+ if(m=t.match(/^(?:please )?remember(?: that)? (.+?) (?:is|are|=|:) (.+)$/i))return fact(nk(m[1]),m[2].replace(/[.!?]+$/,"").trim());
+ if(/^remember/i.test(t))return "Tell me what to remember, like: Remember that my favourite game is Chess.";
+ if(m=t.match(/^(my .+?) (?:is|are) (.+)$/i)){var k2=nk(m[1]);if(k2)return fact(k2,m[2].replace(/[.!?]+$/,"").trim())}
+ if(m=t.match(/^(?:i am|i'm|call me) ([a-z][a-z .'-]{0,30})$/i)&&!/^(fine|good|great|well|ok|okay|tired|happy|sad|bored)$/i.test(m[1].trim())){return fact("name",m[1].trim().replace(/\b\w/g,function(c){return c.toUpperCase()}))}
+ if(m=l.match(/^(?:what(?:'s| is)|tell me|do you remember|who is) my (.+)$/)){var rk=nk(m[1]).replace(/ again$/,"");return rk in mem?"Your "+rk+" is "+mem[rk]+".":"I don’t have your "+rk+" saved yet. You can tell me to remember it."}
+ // maths
+ var cr=calc(t.toLowerCase());if(cr)return cr;
+ 
+ // definitions & people
+ var rw;
+ if(rw=l.match(/^(?:synonyms?|another word|other words?|similar words?)\s+(?:of|for)\s+(.+)$/)||l.match(/^(?:what(?:'s| is) )?(?:a )?words? (?:similar to|like)\s+(.+)$/))return related(rw[1],"syn");
+ if(rw=l.match(/^(?:antonyms?|opposites?)\s+(?:of|for)\s+(.+)$/)||l.match(/^what(?:'s| is) the opposite of\s+(.+)$/))return related(rw[1],"ant");
+ if(rw=l.match(/^use\s+(.+?)\s+in a sentence$/)||l.match(/^(?:give me |show me )?(?:an? )?examples? (?:of|for|with)\s+(.+)$/)||l.match(/^sentence with\s+(.+)$/))return example(rw[1]);
+ var tp=null;
+ if(m=l.match(/^(?:define|definition of|meaning of|what does (.+) mean|what is the meaning of)\s*(.*)$/))tp=topic(m[1]||m[2]);
+ else if(m=l.match(/^(?:what is|what's|what are|what was|who is|who was|who are|tell me about|explain|describe|about)\s+(.+)$/))tp=topic(m[1]);
+ else if(K[topic(l)]||P[topic(l)]||ALIAS[topic(l)]||dkey(topic(l)))tp=topic(l);
+ if(tp){var a=lookup(tp)||dictAns(tp);if(a)return a;if(/^[a-z' -]{2,30}$/.test(tp)&&tp.split(" ").length<4)return webDef(tp).then(function(r){return r||unknown(tp)});var s=suggest(tp);return "I don’t have “"+tp+"” in my knowledge yet."+(s.length?" Did you mean: "+s.join(", ")+"?":" Try a common word, an everyday object, or a famous person.")}
+ var sh=slangHint(l);if(sh)return "Ha, I know that one!\n"+dictAns(sh);
+ if(l.indexOf("?")>-1||/\?$/.test(t))return "Good question. I’m a small offline assistant, so I may not know that one. Try “define …” or “who is …”.";
+ return "I’m listening"+name()+". Ask me to define something, or say: Remember that my favourite colour is blue.";
+}
+
+var log=document.getElementById("log"),q=document.getElementById("q");
+function add(txt,cls){var d=document.createElement("div");d.className="msg "+cls;d.textContent=txt;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
+function start(){log.innerHTML="";add("Hi! I’m MiniAI. Ask me to define a word, explain a thing, or tell you about a famous person. I can also remember things about you. Type “help” to see everything.","bot")}
+document.getElementById("f").addEventListener("submit",function(e){e.preventDefault();var v=q.value;if(!v.trim())return;add(v,"me");q.value="";setTimeout(function(){
+ function show(r,st){if(st)st.textContent=r;else add(r,"bot");HIST.push({role:"user",content:v},{role:"assistant",content:r});HIST=HIST.slice(-10)}
+ if(WANT_AI.test(v.trim())&&(AIOK!==false||SAMPLE)){var s1=add("Thinking…","bot");askAI(v).then(function(a){return a||reply(v)}).then(function(r){show(r,s1)});return}
+ Promise.resolve(reply(v)).then(function(r){if(!FALLBACK.test(r)){show(r);return}var s2=add("Thinking…","bot");askAI(v).then(function(a){show(a||r,s2)})})
+},200)});
+document.getElementById("clear").addEventListener("click",start);
+var fin=document.getElementById("file"),fbar=document.getElementById("fbar");
+function showBar(){fbar.hidden=!FILE;fbar.textContent="";if(FILE){var s=document.createElement("span"),b=document.createElement("button");s.textContent="📎 "+FILE.name+" ("+kb(FILE.size)+")";b.type="button";b.textContent="✕";b.setAttribute("aria-label","Remove file");b.onclick=function(){FILE=null;showBar()};fbar.appendChild(s);fbar.appendChild(b)}}
+document.getElementById("clip").onclick=function(){fin.click()};
+fin.onchange=async function(){var f=fin.files[0];fin.value="";if(!f)return;
+ if(f.size>10*1048576){add("That file is over 10 MB. Please pick a smaller one.","bot");return}
+ var n=f.name.toLowerCase(),isImg=/^image\//.test(f.type),isPdf=/\.pdf$/.test(n),isDoc=/\.docx$/.test(n),isTxt=/^text\//.test(f.type)||/\.(txt|md|csv|tsv|json|xml|js|py|html|css|log)$/.test(n);
+ add("📎 "+f.name,"me");FILE={name:f.name,size:f.size,text:null,isImg:isImg};showBar();
+ try{
+  if(isImg){var d=document.createElement("div"),im=new Image(),st=null;d.className="msg bot";im.alt=f.name;im.src=URL.createObjectURL(f);d.appendChild(im);log.appendChild(d);log.scrollTop=log.scrollHeight;st=add("Looking at your image…","bot");
+   if(SAMPLE){FILE.blob=f;st.textContent=await askFile("Describe this image in detail, and read out any text in it.")}
+   else{var ok=0;try{FILE.labels=await objects(f);ok++}catch(e){}try{FILE.text=(await ocr(f))||null;ok++}catch(e){}st.textContent=ok?imgInfo():"I couldn’t analyse the image here. The vision tools need an internet connection to load."}
+  }else if(isPdf||isDoc||isTxt){var s2=add("Reading “"+f.name+"”…","bot");FILE.text=isPdf?await readPDF(f):isDoc?await readDocx(f):await f.text();
+   if(FILE.text.trim())s2.textContent=fileInfo();else{FILE.text=null;s2.textContent="I couldn’t find any readable text in that file. It may be a scanned document."}}
+  else add("I can read text files, PDFs, Word (.docx) files and images.","bot")
+ }catch(e){add("I couldn’t read that file. Reading PDFs, Word files and images needs an internet connection the first time.","bot")}};
+var mic=document.getElementById("mic"),listening=false,rec=null,dict=null,SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function setMic(on){listening=on;mic.classList.toggle("on",on);mic.setAttribute("aria-pressed",on?"true":"false");mic.title=on?"Listening… tap to stop":"Speak"}
+function heard(s){q.value=s.trim();if(q.value)document.getElementById("f").requestSubmit()}
+function startWeb(){rec=new SR();rec.lang=navigator.language||"en-US";rec.interimResults=true;rec.continuous=false;
+ rec.onresult=function(e){var s="",fn=false;for(var i=0;i<e.results.length;i++){s+=e.results[i][0].transcript;if(e.results[i].isFinal)fn=true}q.value=s;if(fn)heard(s)};
+ rec.onerror=function(e){setMic(false);add(e.error==="not-allowed"||e.error==="service-not-allowed"?"I need microphone permission to listen. Allow it in your browser’s address bar, then tap 🎤 again.":e.error==="no-speech"?"I didn’t hear anything. Tap 🎤 and try again.":"Voice input stopped ("+e.error+").","bot")};
+ rec.onend=function(){setMic(false)};setMic(true);try{rec.start()}catch(x){setMic(false)}}
+mic.onclick=function(){if(listening){if(dict)dict.stop();else if(rec)rec.stop();return}
+ if(dict){dict.start().catch(function(){add("Voice input isn’t available here.","bot")});return}
+ if(SR)startWeb();else add("Voice input isn’t supported in this browser. Try Chrome, Edge or Safari.","bot")};
+if(window.claude&&window.claude.use){window.claude.use("dictation").then(function(d){if(!d)return;dict=d;var acc="";d.onPartial(function(e){q.value=acc+e.text});d.onFinal(function(e){acc+=e.text+" ";q.value=acc});d.onState(function(s){setMic(s.state==="listening");if(s.state==="idle"&&acc.trim()){var v=acc;acc="";heard(v)}})}).catch(function(){})}
+var ck=document.getElementById("clock");function tick(){var d=new Date(),a=document.createElement("b"),b=document.createElement("span");a.textContent=d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit",second:"2-digit"});b.className="d";b.textContent=d.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short",year:"numeric"});ck.textContent="";ck.appendChild(a);ck.appendChild(b)}tick();setInterval(tick,1000);
+var chips=document.getElementById("chips");
+["Hello","What time is it?","Today’s date","15% of 200","2x + 3 = 11","x^2 - 5x + 6 = 0","square root of 144","Define serendipity","What does goat mean?","Synonym of happy","Who is Albert Einstein?","My name is Sam","help"].forEach(function(c){var b=document.createElement("button");b.type="button";b.className="chip";b.textContent=c;b.onclick=function(){q.value=c;document.getElementById("f").requestSubmit()};chips.appendChild(b)});
+if(window.claude&&window.claude.use){window.claude.use("sample").then(function(x){if(!x)return;SAMPLE=x;return x.limits().then(function(l){if(!l||!l.images)SAMPLE=null})}).catch(function(){SAMPLE=null})}
+start();
+})();
+</script>
+</body>
+</html>
